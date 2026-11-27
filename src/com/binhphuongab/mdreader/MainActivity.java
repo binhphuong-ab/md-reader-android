@@ -7,11 +7,15 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.view.ActionMode;
 import android.view.HapticFeedbackConstants;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -22,6 +26,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -56,7 +61,13 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("mdreader", MODE_PRIVATE);
         getExternalFilesDir(null);   // create Android/data/<pkg>/files owned by the app (adb push target)
 
-        web = new WebView(this);
+        web = new WebView(this) {
+            // Text selection menu: just "Copy" and "Oxford" (Share and Select all hidden).
+            @Override
+            public ActionMode startActionMode(ActionMode.Callback cb, int type) {
+                return super.startActionMode(new SelectionMenu(cb), type);
+            }
+        };
         web.setBackgroundColor(0xFF15171C);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);   // the pull-to-reveal buttons are the feedback
         WebSettings s = web.getSettings();
@@ -250,5 +261,100 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             });
         }
+    }
+
+    // ---------- selection menu: Copy · Oxford ----------
+
+    private static final String OXFORD_PKG = "com.user.minidict";
+    private static final int OXFORD_ID = 0x0D1C7;
+
+    /**
+     * Wraps the WebView's own selection callback. The WebView rebuilds the menu whenever the
+     * selection changes, so the swap is redone after every onCreate/onPrepare.
+     * Extends Callback2 so the floating toolbar still knows where the selection is.
+     */
+    private final class SelectionMenu extends ActionMode.Callback2 {
+        private final ActionMode.Callback inner;
+        SelectionMenu(ActionMode.Callback inner) { this.inner = inner; }
+
+        @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) {
+            boolean r = inner.onCreateActionMode(mode, menu);
+            swapShare(menu);
+            return r;
+        }
+        @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
+            inner.onPrepareActionMode(mode, menu);
+            swapShare(menu);
+            return true;
+        }
+        @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+            if (item.getItemId() != OXFORD_ID) return inner.onActionItemClicked(mode, item);
+            lookUpSelection(mode);
+            return true;
+        }
+        @Override public void onDestroyActionMode(ActionMode mode) { inner.onDestroyActionMode(mode); }
+        @Override public void onGetContentRect(ActionMode mode, View view, Rect outRect) {
+            if (inner instanceof ActionMode.Callback2) ((ActionMode.Callback2) inner).onGetContentRect(mode, view, outRect);
+            else super.onGetContentRect(mode, view, outRect);
+        }
+    }
+
+    private boolean oxfordInstalled() {
+        return getPackageManager().getLaunchIntentForPackage(OXFORD_PKG) != null;
+    }
+
+    /**
+     * Hides "Share" and "Select all", and shows "Oxford" in Share's slot. Runs after every onCreate and
+     * onPrepare, because the WebView only fills the menu in onPrepare and refills it as the
+     * selection changes. Items are hidden rather than removed: the WebView's text-processing
+     * items all share id 0, so removeItem() could hit the wrong one.
+     */
+    private void swapShare(Menu menu) {
+        menu.removeItem(OXFORD_ID);
+        if (!oxfordInstalled()) return;
+        int sysShare = getResources().getIdentifier("share", "string", "android");
+        String shareLabel = sysShare != 0 ? getString(sysShare) : "Share";
+        String selectAllLabel = getString(android.R.string.selectAll);
+        int group = Menu.NONE, order = -1;
+        for (int i = 0; i < menu.size(); i++) {
+            MenuItem it = menu.getItem(i);
+            Intent in = it.getIntent();
+            if (in != null && in.getComponent() != null
+                    && OXFORD_PKG.equals(in.getComponent().getPackageName())) {
+                it.setVisible(false);          // the WebView's own entry: ours replaces it
+                continue;
+            }
+            CharSequence t = it.getTitle();
+            if (t == null) continue;
+            String title = t.toString().trim();
+            if (it.getItemId() == android.R.id.selectAll
+                    || title.equalsIgnoreCase("Select all") || title.equalsIgnoreCase(selectAllLabel)) {
+                it.setVisible(false);
+            } else if (title.equalsIgnoreCase("Share") || title.equalsIgnoreCase(shareLabel)) {
+                group = it.getGroupId(); order = it.getOrder();
+                it.setVisible(false);
+            }
+        }
+        if (order < 0) order = Menu.CATEGORY_SECONDARY;   // no Share item: put it first in the overflow
+        menu.add(group, OXFORD_ID, order, "Oxford")
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+    }
+
+    /** Reads the selected text from the page, then hands it to Oxford. */
+    private void lookUpSelection(ActionMode mode) {
+        web.evaluateJavascript("String(window.getSelection())", json -> {
+            mode.finish();
+            String text;
+            try { text = new JSONArray("[" + json + "]").getString(0).trim(); }
+            catch (Exception e) { return; }
+            if (text.isEmpty()) return;
+            Intent i = new Intent(Intent.ACTION_PROCESS_TEXT)
+                    .setType("text/plain")
+                    .setPackage(OXFORD_PKG)
+                    .putExtra(Intent.EXTRA_PROCESS_TEXT, text)
+                    .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
+            try { startActivity(i); }
+            catch (Exception e) { Toast.makeText(this, "Không mở được Oxford", Toast.LENGTH_SHORT).show(); }
+        });
     }
 }

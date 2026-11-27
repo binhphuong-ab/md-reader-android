@@ -6,6 +6,12 @@
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
+    <!-- Android 11+ hides other apps unless declared: needed to find Oxford
+         (MiniDict for Android) for the "Oxford" item in the text selection menu -->
+    <queries>
+        <package android:name="com.user.minidict" />
+    </queries>
+
     <application
         android:label="MD Reader"
         android:icon="@mipmap/ic_launcher"
