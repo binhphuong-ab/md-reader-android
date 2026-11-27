@@ -34,8 +34,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * MD Reader for Android: one full-screen WebView running the same viewer as the Mac app
- * (assets/web/viewer.html). Files arrive through "Open with", "Share", or the in-page Open
+ * MD Reader for Android: one full-screen WebView running the viewer bundled from web/
+ * (assets/web/viewer.html; it began as the macOS app's viewer, now maintained separately). Files arrive through "Open with", "Share", or the in-page Open
  * button ("Recent Files" picker if installed, else the system picker); the last picked file
  * reopens on the next launch.
  */
