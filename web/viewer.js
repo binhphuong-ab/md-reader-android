@@ -1,15 +1,10 @@
-// MD Reader — renders Markdown (+ KaTeX math, Mermaid, GFM tables) into #content.
-// Swift calls MDR.render(text, dir, keepScroll), MDR.setOutline(on, animate), MDR.setTopInset(px);
-// this page talks back through window.webkit.messageHandlers.mdr.
+// MD Reader for Android — renders Markdown (+ KaTeX math, Mermaid, GFM tables) into #content.
+// MainActivity calls MDR.render(text, dir, keepScroll), MDR.setTopInset(px), MDR.back();
+// this page talks back through window.MDRAndroid.post(json), a @JavascriptInterface.
 (() => {
   'use strict';
 
-  // macOS: WKScriptMessageHandler. Android: a @JavascriptInterface named MDRAndroid.
-  const post = (msg) => {
-    if (window.webkit?.messageHandlers?.mdr) window.webkit.messageHandlers.mdr.postMessage(msg);
-    else window.MDRAndroid?.post(JSON.stringify(msg));
-  };
-  const isAndroid = !!window.MDRAndroid;
+  const post = (msg) => window.MDRAndroid?.post(JSON.stringify(msg));
   const narrow = () => window.matchMedia('(max-width: 760px)').matches;
   const $ = (sel) => document.querySelector(sel);
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -78,7 +73,7 @@
     startOnLoad: false,
     theme: 'base',
     darkMode: true,
-    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, Roboto, sans-serif',
+    fontFamily: 'system-ui, Roboto, sans-serif',
     themeVariables: {
       darkMode: true,
       background: '#1b1e24',
@@ -276,10 +271,8 @@
   // On narrow screens the outline is a drawer over the text; tapping outside closes it.
   $('#backdrop').addEventListener('click', () => setOutline(false, true));
 
-  if (isAndroid) {
-    document.body.classList.add('android');
-    setUpPullToReveal();
-  }
+  document.body.classList.add('android');
+  setUpPullToReveal();
 
   // The Outline/Open buttons are hidden while reading. At the very top of the page, a long
   // pull slides the whole page down (with rubber-band resistance) and reveals them above it;
@@ -390,22 +383,11 @@
     post({ type: 'open', href: resolveLocal(href) || href });
   });
 
-  // The Mac viewer mirrors the scrollbar width on the left. Android scrollbars overlay the
-  // page, so it's always 0 here. Measuring it as innerWidth − clientWidth (the Mac formula) is
-  // wrong on Android: innerWidth grows with any content wider than the screen (a wide Mermaid
-  // SVG mid-render), and feeding that back into the padding widened the page further — a
-  // runaway that squeezed the text into a sliver on the right.
-  function updateScrollbarOffset() {
-    document.documentElement.style.setProperty('--sbw', '0px');
-  }
-  window.addEventListener('resize', updateScrollbarOffset);
-  new ResizeObserver(updateScrollbarOffset).observe(document.body);
-
-  // Room for the native title bar, which overlays the page and auto-hides.
+  // Room for the status bar: the app draws edge-to-edge behind it (see body.android::before).
   function setTopInset(px) {
     document.documentElement.style.setProperty('--top-inset', `${px}px`);
   }
 
-  window.MDR = { render, setOutline, setTopInset, back };
+  window.MDR = { render, setTopInset, back };
   post({ type: 'ready' });
 })();

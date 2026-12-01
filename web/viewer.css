@@ -14,10 +14,9 @@
   --inline-code: #eab676;
   --outline-w: 270px;
   --side: 36px;       /* left/right margin around the text */
-  --top-inset: 0px;   /* height of the auto-hiding title bar, set from Swift */
-  --sbw: 0px;         /* scrollbar width, set from JS: added on the left so the column is centred in the window */
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, Roboto, sans-serif;
-  --mono: "SF Mono", ui-monospace, Menlo, "Roboto Mono", monospace;
+  --top-inset: 0px;   /* status bar height, set from MainActivity (MDR.setTopInset) */
+  --font: system-ui, Roboto, sans-serif;
+  --mono: ui-monospace, "Roboto Mono", monospace;
 }
 
 * { box-sizing: border-box; }
@@ -33,7 +32,7 @@ body {
 ::selection { background: rgba(63, 138, 98, .42); }
 
 /* ---------- layout ---------- */
-#page { padding: calc(var(--top-inset) + 28px) var(--side) 120px calc(var(--side) + var(--sbw)); }
+#page { padding: calc(var(--top-inset) + 28px) var(--side) 120px var(--side); }
 body.animate #page { transition: padding-left .18s ease; }
 body.animate #outline { transition: transform .18s ease; }
 /* Full width: the text uses the whole window, with only the small --side margins. */
@@ -49,7 +48,7 @@ body.animate #outline { transition: transform .18s ease; }
   font-size: 13px; line-height: 1.45;
 }
 body.outline-open #outline { transform: none; }
-body.outline-open #page { padding-left: calc(var(--outline-w) + var(--side) + var(--sbw)); }
+body.outline-open #page { padding-left: calc(var(--outline-w) + var(--side)); }
 .outline-title {
   font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
   color: var(--muted); margin: 0 0 10px 8px;
@@ -214,7 +213,7 @@ details.frontmatter pre { margin: 8px 0 2px; font: 12.5px/1.55 var(--mono); colo
   h1 { font-size: 1.75em; }
   h2 { font-size: 1.38em; }
   h3 { font-size: 1.15em; }
-  body.outline-open #page { padding-left: calc(var(--side) + var(--sbw)); }   /* don't push the text */
+  body.outline-open #page { padding-left: var(--side); }   /* don't push the text */
   #outline {
     z-index: 6; width: min(82vw, 320px);
     box-shadow: 8px 0 32px rgba(0, 0, 0, .45);
