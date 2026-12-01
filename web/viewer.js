@@ -343,6 +343,13 @@
       requestAnimationFrame(() => { compensating = false; });
     }, { passive: true });
 
+    // An in-page link (#heading, footnote) tapped while open: close first, without the
+    // compensation above. Otherwise its scrollBy would cut the link's smooth scroll short.
+    // Capture phase, so this runs before the link handler starts scrolling.
+    document.addEventListener('click', (e) => {
+      if (open && e.target.closest('a[href^="#"]')) close();
+    }, true);
+
     $('#fab-outline').addEventListener('click', () => {
       close();
       setOutline(!body.classList.contains('outline-open'), true);
