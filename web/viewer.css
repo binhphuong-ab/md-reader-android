@@ -20,7 +20,7 @@
 }
 
 * { box-sizing: border-box; }
-html { background: var(--bg); }
+html { background: var(--bg); scroll-padding-top: var(--top-inset); }   /* in-page jumps land below the status bar strip */
 body {
   margin: 0;
   background: var(--bg);
