@@ -34,13 +34,15 @@ function texmath(md, options) {
     for (const rule of delimiters.inline) {
         if (!!outerSpace && 'outerSpace' in rule) rule.outerSpace = true;
         md.inline.ruler.before('escape', rule.name, texmath.inline(rule));  // ! important
-        md.renderer.rules[rule.name] = (tokens, idx) => rule.tmpl.replace(/\$1/,texmath.render(tokens[idx].content,!!rule.displayMode,katexOptions));
+        // MD Reader patch: function replacers, so `$&`, `$'`, `` $` `` in the rendered HTML (e.g. a
+        // KaTeX error message quoting '$') are inserted literally, not read as replacement patterns.
+        md.renderer.rules[rule.name] = (tokens, idx) => rule.tmpl.replace(/\$1/,() => texmath.render(tokens[idx].content,!!rule.displayMode,katexOptions));
     }
     // inject block rules to markdown-it
     for (const rule of delimiters.block) {
         md.block.ruler.before('fence', rule.name, texmath.block(rule));  // ! important for ```math delimiters
-        md.renderer.rules[rule.name] = (tokens, idx) => rule.tmpl.replace(/\$2/,escapeHTML(tokens[idx].info))  // equation number .. ?
-                                                                 .replace(/\$1/,texmath.render(tokens[idx].content,true,katexOptions));
+        md.renderer.rules[rule.name] = (tokens, idx) => rule.tmpl.replace(/\$2/,() => escapeHTML(tokens[idx].info))  // equation number .. ?
+                                                                 .replace(/\$1/,() => texmath.render(tokens[idx].content,true,katexOptions));
     }
 }
 
@@ -129,10 +131,14 @@ texmath.render = function(tex,displayMode,options) {
     options.displayMode = displayMode;
     let res;
     try {
-        res = texmath.katex.renderToString(tex, options);
+        // MD Reader patch: always let KaTeX throw and build the error span here. KaTeX 0.19.1's own
+        // error span (throwOnError: false) shows the word "undefined" instead of the formula when
+        // the formula holds accented text such as Vietnamese ("$ ì" → "undefined").
+        res = texmath.katex.renderToString(tex, Object.assign({}, options, { throwOnError: true }));
     }
     catch(err) {
-        res = escapeHTML(`${tex}:${err.message}`)
+        if (options.throwOnError) throw err;
+        res = `<span class="katex-error" title="${escapeHTML(String(err.message))}" style="color:#cc0000">${escapeHTML(tex)}</span>`;
     }
     return res;
 }
@@ -330,10 +336,14 @@ texmath.rules = {
             }
         ]
     },
+    // MD Reader patch: the three `$$…$$` regexes below originally used `([^$]*?[^\\])`, which
+    // rejects any `$` inside the formula, even an escaped `\$` (e.g. `$$x = \$5$$`). Such formulas
+    // then fell through to the `$…$` rule (KaTeX error) or rendered as raw text. Now `\$` (and any
+    // other backslash escape) is allowed inside. Re-apply if texmath.js is ever updated.
     dollars: {
         inline: [
             {   name: 'math_inline_double',
-                rex: /\${2}([^$]*?[^\\])\${2}/gy,
+                rex: /\${2}((?:\\[\s\S]|[^\\$])+?)\${2}/gy,
                 tmpl: '<section><eqn>$1</eqn></section>',
                 tag: '$$',
                 displayMode: true,
@@ -351,12 +361,12 @@ texmath.rules = {
         ],
         block: [
             {   name: 'math_block_eqno',
-                rex: /\${2}([^$]*?[^\\])\${2}\s*?\(([^)\s]+?)\)/gmy,
+                rex: /\${2}((?:\\[\s\S]|[^\\$])+?)\${2}\s*?\(([^)\s]+?)\)/gmy,
                 tmpl: '<section class="eqno"><eqn>$1</eqn><span>($2)</span></section>',
                 tag: '$$'
             },
             {   name: 'math_block',
-                rex: /\${2}([^$]*?[^\\])\${2}/gmy,
+                rex: /\${2}((?:\\[\s\S]|[^\\$])+?)\${2}/gmy,
                 tmpl: '<section><eqn>$1</eqn></section>',
                 tag: '$$'
             }
